@@ -1,0 +1,17 @@
+{
+  "name": "agent-teams-monitor-server",
+  "version": "1.0.0",
+  "description": "Agent Teams Monitor 后端服务",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0",
+    "chokidar": "^3.5.3",
+    "better-sqlite3": "^9.4.3",
+    "cors": "^2.8.5"
+  }
+}
