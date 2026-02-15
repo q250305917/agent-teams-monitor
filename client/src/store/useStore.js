@@ -72,12 +72,18 @@ const useStore = create((set, get) => ({
     tasks: [task, ...state.tasks]
   })),
   
-  // 更新任务状态
-  updateTask: (taskId, updates) => set((state) => ({
-    tasks: state.tasks.map(t => 
-      t.id === taskId ? { ...t, ...updates } : t
-    )
-  })),
+  // 更新任务状态（不存在则插入）
+  updateTask: (taskId, updates) => set((state) => {
+    const exists = state.tasks.some(t => t.id === taskId)
+    if (!exists) {
+      return { tasks: [{ ...updates, id: taskId }, ...state.tasks] }
+    }
+    return {
+      tasks: state.tasks.map(t => 
+        t.id === taskId ? { ...t, ...updates } : t
+      )
+    }
+  }),
   
   // 更新团队状态
   updateTeam: (teamId, updates) => set((state) => ({

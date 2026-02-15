@@ -22,6 +22,20 @@ const useWebSocket = () => {
     setStats,
   } = useStore()
 
+  const normalizeTaskPayload = useCallback((payload, fallbackTeamId) => {
+    if (!payload) return null
+    const normalized = { ...payload }
+    const resolvedTeamId = normalized.team_id || normalized.teamId || fallbackTeamId
+    const taskNum = normalized.taskNum ?? normalized.task_num
+    if (resolvedTeamId && !normalized.team_id) {
+      normalized.team_id = resolvedTeamId
+    }
+    if (!normalized.id && resolvedTeamId && taskNum) {
+      normalized.id = `${resolvedTeamId}:${taskNum}`
+    }
+    return normalized
+  }, [])
+
   // 处理接收到的 WebSocket 消息
   const handleMessage = useCallback((event) => {
     try {
@@ -32,7 +46,12 @@ const useWebSocket = () => {
           // 初始化数据
           if (data.teams) setTeams(data.teams)
           if (data.messages) setMessages(data.messages)
-          if (data.tasks) setTasks(data.tasks)
+          if (data.tasks) {
+            const normalizedTasks = data.tasks.map((task) =>
+              normalizeTaskPayload(task, task.team_id || task.teamId)
+            ).filter(Boolean)
+            setTasks(normalizedTasks)
+          }
           if (data.stats) setStats(data.stats)
           break
           
@@ -43,12 +62,24 @@ const useWebSocket = () => {
           
         case 'task_created':
           // 新任务创建
-          addTask(data.data)
+          {
+            const normalized = normalizeTaskPayload(data.data, data.teamId)
+            if (normalized) {
+              addTask(normalized)
+            }
+          }
           break
           
         case 'task_updated':
           // 任务状态更新
-          updateTask(data.data.id, data.data)
+          {
+            const normalized = normalizeTaskPayload(data.data, data.teamId)
+            if (normalized?.id) {
+              updateTask(normalized.id, normalized)
+            } else if (normalized) {
+              addTask(normalized)
+            }
+          }
           break
           
         case 'team_updated':
@@ -75,7 +106,7 @@ const useWebSocket = () => {
     } catch (error) {
       console.error('解析 WebSocket 消息失败:', error)
     }
-  }, [addMessage, addTask, updateTask, updateTeam, setTeams, setMessages, setTasks, setStats])
+  }, [addMessage, addTask, updateTask, updateTeam, setTeams, setMessages, setTasks, setStats, normalizeTaskPayload])
 
   // 建立 WebSocket 连接
   const connect = useCallback(() => {

@@ -122,6 +122,23 @@ function extractDescription(msg) {
 }
 
 /**
+ * 构建 Mermaid 消息元数据（用于 tooltip）
+ * @param {Array} messages - 过滤前的消息数组（需按时间正序）
+ * @returns {Array<{shortLabel: string, fullDescription: string}>}
+ */
+export function buildMermaidMessageMeta(messages) {
+  if (!messages || messages.length === 0) return []
+  const meaningful = filterMeaningfulMessages(messages)
+  return meaningful.map(msg => {
+    const fullDescription = extractDescription(msg) || '(无内容)'
+    return {
+      shortLabel: truncateText(fullDescription, 40),
+      fullDescription,
+    }
+  })
+}
+
+/**
  * 将消息类型映射为中文标签
  * @param {string} type - 消息类型
  * @returns {string|null} 中文标签
@@ -176,6 +193,7 @@ function isProtocolMessage(msg) {
 
 /**
  * 生成完整的 Mermaid sequenceDiagram 语法
+ * 支持 hover 提示显示完整消息内容
  * @param {Array} messages - 过滤后的消息数组（需按时间正序）
  * @returns {string} Mermaid 语法字符串
  */
@@ -197,12 +215,19 @@ export function generateMermaidSequenceDiagram(messages) {
     lines.push(`  participant ${p}`)
   }
 
-  // 生成消息箭头
+  // 生成消息箭头，每条消息带 hover 提示（完整内容）
   for (const msg of meaningful) {
-    const label = escapeMermaidText(truncateText(msg.summary || msg.content, 50))
+    // 截断显示的标签（短）
+    const shortLabel = escapeMermaidText(truncateText(extractDescription(msg), 40))
+    // 完整的描述（用于 hover tooltip）
+    const fullDescription = escapeMermaidText(extractDescription(msg).replace(/"/g, "'"))
+
     // 协议消息用虚线箭头，普通消息用实线箭头
     const arrow = isProtocolMessage(msg) ? '-->>' : '->>'
-    lines.push(`  ${msg.sender}${arrow}${msg.recipient}: ${label}`)
+
+    // 使用 Mermaid 的 note 特性实现 hover 提示
+    // 格式: sender->>recipient: 短标签 %% tooltip:完整内容
+    lines.push(`  ${msg.sender}${arrow}${msg.recipient}: ${shortLabel}%%{tooltip: ${fullDescription}}%%`)
   }
 
   return lines.join('\n')

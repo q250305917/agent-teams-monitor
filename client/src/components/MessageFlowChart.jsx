@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import mermaid from 'mermaid'
-import { generateMermaidSequenceDiagram, getMermaidThemeConfig } from '../utils/mermaidGenerator'
+import { buildMermaidMessageMeta, generateMermaidSequenceDiagram, getMermaidThemeConfig } from '../utils/mermaidGenerator'
 import {
   MagnifyingGlassPlusIcon,
   MagnifyingGlassMinusIcon,
@@ -8,22 +8,48 @@ import {
   CodeBracketIcon,
 } from '@heroicons/react/24/outline'
 
+// 注入 Mermaid tooltip 样式
+const tooltipStyle = `
+  .mermaid-tooltip {
+    position: absolute;
+    background: #1e293b !important;
+    border: 1px solid #475569 !important;
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: #e2e8f0 !important;
+    font-size: 12px;
+    max-width: 400px;
+    word-wrap: break-word;
+    z-index: 1000;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .message:hover .tooltip-content {
+    opacity: 1;
+  }
+`
+
 /**
  * Mermaid 序列图渲染组件
  * 支持缩放控制和查看 Mermaid 源码
  */
 const MessageFlowChart = ({ messages }) => {
   const containerRef = useRef(null)
+  const messageMetaRef = useRef([])
   const [scale, setScale] = useState(1)
   const [showSource, setShowSource] = useState(false)
   const [mermaidCode, setMermaidCode] = useState('')
   const [renderError, setRenderError] = useState(null)
+  const [hoveredMsg, setHoveredMsg] = useState(null)
 
   // 初始化 Mermaid 配置
   useEffect(() => {
     const config = getMermaidThemeConfig()
     mermaid.initialize({
       startOnLoad: false,
+      securityLevel: 'loose',
       ...config,
     })
   }, [])
@@ -38,6 +64,7 @@ const MessageFlowChart = ({ messages }) => {
         (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
       )
       const code = generateMermaidSequenceDiagram(sorted)
+      messageMetaRef.current = buildMermaidMessageMeta(sorted)
       setMermaidCode(code)
       setRenderError(null)
 
@@ -47,12 +74,43 @@ const MessageFlowChart = ({ messages }) => {
         const { svg } = await mermaid.render(id, code)
         if (containerRef.current) {
           containerRef.current.innerHTML = svg
+
           // 让 SVG 自适应容器宽度
           const svgEl = containerRef.current.querySelector('svg')
           if (svgEl) {
             svgEl.style.maxWidth = '100%'
             svgEl.style.height = 'auto'
           }
+
+          // 为消息箭头添加 hover 事件监听
+          const messageGroups = containerRef.current.querySelectorAll('.message')
+          messageGroups.forEach((group, index) => {
+            group.style.cursor = 'pointer'
+            group.style.transition = 'opacity 0.2s'
+
+            group.addEventListener('mouseenter', (e) => {
+              const labelText = group.querySelector('.messageText')
+              const meta = messageMetaRef.current[index]
+              const fullText = meta?.fullDescription || labelText?.textContent
+              if (fullText) {
+                setHoveredMsg({
+                  text: fullText,
+                  x: e.clientX + 10,
+                  y: e.clientY + 10,
+                })
+              }
+            })
+
+            group.addEventListener('mousemove', (e) => {
+              if (hoveredMsg) {
+                setHoveredMsg(prev => prev ? { ...prev, x: e.clientX + 10, y: e.clientY + 10 } : null)
+              }
+            })
+
+            group.addEventListener('mouseleave', () => {
+              setHoveredMsg(null)
+            })
+          })
         }
       } catch (err) {
         console.error('[Mermaid] 渲染失败:', err)
@@ -69,8 +127,22 @@ const MessageFlowChart = ({ messages }) => {
   const zoomReset = useCallback(() => setScale(1), [])
 
   return (
-    <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5">
+    <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 relative">
       <h2 className="text-lg font-semibold text-white mb-4">消息流转序列图</h2>
+
+      {/* Hover 提示框 */}
+      {hoveredMsg && (
+        <div
+          className="fixed z-50 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 shadow-xl max-w-md"
+          style={{
+            left: hoveredMsg.x,
+            top: hoveredMsg.y,
+            pointerEvents: 'none',
+          }}
+        >
+          <p className="text-slate-200 text-sm whitespace-pre-wrap">{hoveredMsg.text}</p>
+        </div>
+      )}
 
       {/* 序列图容器 */}
       <div className="bg-slate-900/50 rounded-lg p-4 overflow-auto max-h-[500px] border border-slate-700/50">

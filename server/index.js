@@ -144,7 +144,12 @@ wss.on('connection', (ws, req) => {
           read: m.read
         }));
 
-        const tasks = db.getTasks({});
+        // 解析任务的 JSON 字段，保持与 REST API 返回格式一致
+        const tasks = db.getTasks({}).map(task => ({
+          ...task,
+          blocks: task.blocks ? JSON.parse(task.blocks) : [],
+          blocked_by: task.blocked_by ? JSON.parse(task.blocked_by) : []
+        }));
         const stats = db.getDashboardStats();
 
         ws.send(JSON.stringify({

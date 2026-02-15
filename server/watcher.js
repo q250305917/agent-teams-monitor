@@ -147,7 +147,14 @@ function handleTaskChange(filePath, onChange) {
   console.log(`[Watcher] 任务变更: ${teamId}/${taskNum} - ${task.status || 'unknown'}`);
 
   // 更新数据库中的任务
+  // 如果 team_id 对应的团队不存在（独立 session 任务使用 UUID 目录名），
+  // 先自动创建占位团队记录，避免外键约束失败
   try {
+    const existingTeam = db.getTeamById(teamId);
+    if (!existingTeam) {
+      console.log(`[Watcher] 自动创建占位团队: ${teamId}`);
+      db.upsertTeam(teamId, { name: teamId, description: '自动创建（独立 session 任务）' });
+    }
     db.upsertTask(teamId, taskNum, task);
   } catch (error) {
     console.error(`[Watcher] 写入任务到数据库失败: ${teamId}/${taskNum}`, error.message);

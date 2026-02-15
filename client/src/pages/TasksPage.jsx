@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline'
 import useStore from '../store/useStore'
 import TaskCard from '../components/TaskCard'
@@ -8,10 +8,55 @@ import TaskCard from '../components/TaskCard'
  * 按状态分列展示任务
  */
 const TasksPage = () => {
-  const { teams, taskFilter, setTaskFilter, getFilteredTasks } = useStore()
+  const { teams, tasks, taskFilter, setTaskFilter, getFilteredTasks, setTasks } = useStore()
   const [viewMode, setViewMode] = useState('board') // board 或 list
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  // 仅在 WebSocket 未提供数据时，从 REST API 加载作为兜底
+  useEffect(() => {
+    // 如果 WebSocket 已经提供了任务数据，无需再请求 REST API
+    if (tasks.length > 0) {
+      setLoading(false)
+      return
+    }
+    const loadTasks = async () => {
+      try {
+        const res = await fetch('/api/tasks')
+        if (!res.ok) {
+          throw new Error(`请求失败: ${res.status}`)
+        }
+        const data = await res.json()
+        if (data.success && Array.isArray(data.data)) {
+          setTasks(data.data)
+        }
+      } catch (err) {
+        console.error('[TasksPage] 加载任务失败:', err)
+        setError(err.message)
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadTasks()
+  }, [setTasks, tasks.length])
 
   const filteredTasks = getFilteredTasks()
+
+  // 统计各状态任务数
+  const stats = {
+    total: filteredTasks.length,
+    pending: filteredTasks.filter(t => t.status === 'pending').length,
+    in_progress: filteredTasks.filter(t => t.status === 'in_progress').length,
+    completed: filteredTasks.filter(t => t.status === 'completed').length,
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-slate-400">加载中...</div>
+      </div>
+    )
+  }
 
   // 按状态分组任务
   const tasksByStatus = {
@@ -22,9 +67,33 @@ const TasksPage = () => {
 
   // 列配置
   const columns = [
-    { key: 'pending', title: '待处理', color: 'yellow', tasks: tasksByStatus.pending },
-    { key: 'in_progress', title: '进行中', color: 'blue', tasks: tasksByStatus.in_progress },
-    { key: 'completed', title: '已完成', color: 'green', tasks: tasksByStatus.completed },
+    {
+      key: 'pending',
+      title: '待处理',
+      bgClass: 'bg-yellow-500/10',
+      borderClass: 'border-yellow-500/30',
+      textClass: 'text-yellow-400',
+      badgeClass: 'bg-yellow-500/20',
+      tasks: tasksByStatus.pending
+    },
+    {
+      key: 'in_progress',
+      title: '进行中',
+      bgClass: 'bg-blue-500/10',
+      borderClass: 'border-blue-500/30',
+      textClass: 'text-blue-400',
+      badgeClass: 'bg-blue-500/20',
+      tasks: tasksByStatus.in_progress
+    },
+    {
+      key: 'completed',
+      title: '已完成',
+      bgClass: 'bg-green-500/10',
+      borderClass: 'border-green-500/30',
+      textClass: 'text-green-400',
+      badgeClass: 'bg-green-500/20',
+      tasks: tasksByStatus.completed
+    },
   ]
 
   return (
@@ -36,29 +105,49 @@ const TasksPage = () => {
           <p className="text-slate-400 mt-1">跟踪所有 Agent 团队的任务进度</p>
         </div>
 
-        {/* 视图切换 */}
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={() => setViewMode('board')}
-            className={`px-3 py-1.5 rounded text-sm transition-colors ${
-              viewMode === 'board'
-                ? 'bg-blue-500 text-white'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            看板
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`px-3 py-1.5 rounded text-sm transition-colors ${
-              viewMode === 'list'
-                ? 'bg-blue-500 text-white'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            列表
-          </button>
+        {/* 统计卡片 */}
+        <div className="flex items-center space-x-4">
+          <div className="bg-slate-800/50 border border-slate-700 rounded-lg px-4 py-2">
+            <span className="text-slate-400 text-sm">总计:</span>
+            <span className="text-white font-bold ml-2">{stats.total}</span>
+          </div>
+          <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-4 py-2">
+            <span className="text-yellow-400 text-sm">待处理:</span>
+            <span className="text-yellow-400 font-bold ml-2">{stats.pending}</span>
+          </div>
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-2">
+            <span className="text-blue-400 text-sm">进行中:</span>
+            <span className="text-blue-400 font-bold ml-2">{stats.in_progress}</span>
+          </div>
+          <div className="bg-green-500/10 border border-green-500/30 rounded-lg px-4 py-2">
+            <span className="text-green-400 text-sm">已完成:</span>
+            <span className="text-green-400 font-bold ml-2">{stats.completed}</span>
+          </div>
         </div>
+      </div>
+
+      {/* 视图切换 */}
+      <div className="flex items-center space-x-2">
+        <button
+          onClick={() => setViewMode('board')}
+          className={`px-3 py-1.5 rounded text-sm transition-colors ${
+            viewMode === 'board'
+              ? 'bg-blue-500 text-white'
+              : 'bg-slate-800 text-slate-400 hover:text-white'
+          }`}
+        >
+          看板
+        </button>
+        <button
+          onClick={() => setViewMode('list')}
+          className={`px-3 py-1.5 rounded text-sm transition-colors ${
+            viewMode === 'list'
+              ? 'bg-blue-500 text-white'
+              : 'bg-slate-800 text-slate-400 hover:text-white'
+          }`}
+        >
+          列表
+        </button>
       </div>
 
       {/* 筛选栏 */}
@@ -69,11 +158,13 @@ const TasksPage = () => {
           className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500"
         >
           <option value="">全部团队</option>
-          {teams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name || team.id}
-            </option>
-          ))}
+          {teams
+            .filter((team) => team.agent_count > 0 || team.status === 'active')
+            .map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name || team.id}
+              </option>
+            ))}
         </select>
 
         <div className="text-sm text-slate-400">
@@ -87,11 +178,11 @@ const TasksPage = () => {
           {columns.map((column) => (
             <div key={column.key} className="space-y-4">
               {/* 列标题 */}
-              <div className={`flex items-center justify-between p-3 bg-${column.color}-500/10 border border-${column.color}-500/30 rounded-lg`}>
-                <h3 className={`font-semibold text-${column.color}-400`}>
+              <div className={`flex items-center justify-between p-3 ${column.bgClass} border ${column.borderClass} rounded-lg`}>
+                <h3 className={`font-semibold ${column.textClass}`}>
                   {column.title}
                 </h3>
-                <span className={`bg-${column.color}-500/20 text-${column.color}-400 px-2 py-0.5 rounded text-sm`}>
+                <span className={`${column.badgeClass} ${column.textClass} px-2 py-0.5 rounded text-sm`}>
                   {column.tasks.length}
                 </span>
               </div>
